@@ -11,7 +11,7 @@ augment:
   augmix_width: 3
   augmix_depth: -1
   alpha: 1.0
-  all_ops: true
+  all_ops: false  # true would train on CIFAR-10-C test corruptions
 
 train:
   method: vanilla
@@ -25,6 +25,13 @@ train:
   weight_decay: 0.0005
   jsd_weight: 12.0
   max_steps: 0
+
+attack:
+  epsilon: 1.0
+  step_size: 0.35714285714285715
+  num_steps: 7
+  pixel_scale: 1.0
+  random_start: true
 
 eval:
   corruption_severities: [1, 2, 3, 4, 5]
@@ -47,6 +54,8 @@ output:
   root: results
 
 reproduce:
-  methods: [vanilla, adversarial, augmix, robustaugmix]
-  tolerance: 2.0
+  methods: [vanilla, adversarial, augmix, robustaugmix, rtda]
+  seeds: [0]
+  tolerance: 0.02
+  # The RTDA paper reports no CIFAR-10 results, so there is nothing to compare against.
   paper_targets: {}

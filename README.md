@@ -1,6 +1,6 @@
 # RTDA: Robust Training with Data Augmentation
 
-Official implementation of **Robust Training with Data Augmentation for Medical Imaging Classification** for CIFAR-10 and CIFAR-10-C in PyTorch.
+PyTorch implementation of **Robust Training with Data Augmentation for Medical Imaging Classification**, with the paper's medical imaging setup and an additional CIFAR-10/CIFAR-10-C benchmark.
 
 **Paper**: [Robust Training with Data Augmentation for Medical Imaging Classification](https://arxiv.org/abs/2506.17133)
 **Authors**: Josué Martínez-Martínez, Olivia Brown, Mostafa Karami, Sheida Nabavi
@@ -18,9 +18,9 @@ RTDA combines adversarial training with data augmentation to achieve superior ro
 
 where:
 - `x_clean`: Clean images
-- `x_aug`: AugMix-augmented images
+- `x_aug`: Augmented images: contrast shifts for the medical datasets, AugMix for CIFAR-10
 - `x_adv`: Adversarial images generated via L2-PGD from **clean images**
-- `λ = 12`: JSD weight (default)
+- `λ = 12`: JSD weight (AugMix's default; the paper does not state its value)
 
 **Key insight:**
 - RTDA combines **adversarial training** (CE loss on adversarial examples) with **consistency regularization** (JSD loss between clean, augmented, and adversarial predictions)
@@ -62,19 +62,26 @@ make install
 make smoke
 ```
 
-Configured for CPU-only development (small batch, 1 epoch, 2 max steps).
+Runs two RTDA training steps on CIFAR-10 with a small batch on the CPU.
 
-### Train RTDA
+### Medical datasets (paper setup)
+
+Put the images in the layout described under [Dataset Setup](#dataset-setup), then:
 
 ```bash
-make train
-# or
-make run-rtda
+make train CONFIG=experiments/configs/xray.yaml                                # RTDA
+make train CONFIG=experiments/configs/xray.yaml TRAIN_FLAGS="--method advl"    # a baseline
+make eval CONFIG=experiments/configs/xray.yaml                                 # latest checkpoint
 ```
 
-Train fewer epochs:
+`xray.yaml`, `mammogram.yaml` and `pocus.yaml` hold the paper's settings. `--method` selects any of
+`vanilla`, `dataaug`, `adversarial`, `advl`, `augmix`, `robustaugmix` and `rtda`. When evaluating a
+baseline, pass the same `--method` to `experiments/eval.py`.
+
+### CIFAR-10
 
 ```bash
+make train    # RTDA; same as make run-rtda
 python experiments/train.py --config experiments/configs/rtda_cifar10.yaml --max-epochs 20
 ```
 
@@ -93,22 +100,25 @@ Or with Make:
 make resume CHECKPOINT=results/<run_id>/checkpoint_last.pt
 ```
 
-### Evaluate CIFAR-10 + CIFAR-10-C
+### Evaluate
 
 ```bash
 make eval
 ```
 
-Evaluation reports:
-- Clean CIFAR-10 test accuracy
-- PGD adversarial accuracy (multiple epsilon values)
-- CIFAR-10-C corruption robustness (mean accuracy across 15 corruptions × 5 severities)
+| | Medical datasets | CIFAR-10 |
+|---|---|---|
+| Clean accuracy and Brier score | yes | yes |
+| PGD adversarial accuracy per epsilon | yes (20 steps) | yes (10 steps) |
+| Accuracy and Brier score under contrast shift | yes | no |
+| CIFAR-10-C accuracy (15 corruptions × 5 severities) | no | yes |
 
 ---
 
 ## Comparison Baselines
 
-The repository includes implementations of comparison methods from the paper:
+All six baselines from the paper are implemented: standard training (`vanilla`), `dataaug`,
+adversarial training (`adversarial`), `advl`, `augmix` and `robustaugmix`. On CIFAR-10:
 
 ```bash
 make run-vanilla        # Standard training
@@ -122,16 +132,53 @@ make run-rtda           # RTDA (this paper)
 
 ## Configuration
 
-Paper-aligned defaults in `experiments/configs/rtda_cifar10.yaml`:
+### Medical datasets
+
+| | X-ray | Mammogram | POCUS |
+|---|---|---|---|
+| Classes | 3 | 2 | 3 |
+| Image size | 225 × 225 | 1024 × 1024 | 255 × 255 |
+| Model | ResNet18 | ResNet50 | ResNet18 |
+| Epochs / batch size | 40 / 32 | 50 / 5 | 20 / 256 |
+| Learning rate (SGD) | 0.01 | 0.01 | 0.01, ÷10 every 5 epochs |
+| Training epsilon (L2-PGD, 7 steps) | 2 | 0.15 | 0.3 |
+| Contrast shifts | high | high | high and low |
+
+The paper leaves some settings out, including λ, the contrast factors and the attack step size.
+[docs/paper_alignment.md](docs/paper_alignment.md) lists the values assumed here. **The medical
+results have not been reproduced with this code yet.**
+
+### CIFAR-10
+
+The paper reports no CIFAR-10 results; these defaults are this repository's own:
+
 - **Model**: WRN-50-2 (Wide ResNet)
 - **Training**: 100 epochs, SGD + Nesterov, cosine LR schedule
 - **Preprocessing**: Random horizontal flip + random crop
 - **Attack**: L2-PGD with `epsilon=1.0`, `num_steps=7`, `step_size=2.5*epsilon/7`
-- **AugMix**: Follows Google AugMix with per-op sampled severity levels
+- **AugMix**: Follows Google AugMix with per-op sampled severity levels. `all_ops` is `false`
+  because color, contrast, brightness and sharpness overlap with the CIFAR-10-C test corruptions.
+  Checkpoints trained with `all_ops: true` are not comparable on CIFAR-10-C.
 
 ---
 
 ## Dataset Setup
+
+### Medical datasets
+
+The images are not distributed or downloaded by this repository. Obtain them from the sources the
+paper cites, and arrange each dataset as:
+
+```
+data/<xray|mammogram|pocus>/
+  train/<class name>/<images>
+  test/<class name>/<images>
+```
+
+The paper uses 80% of each dataset for training and 20% for testing. Split POCUS by **video** and
+mammograms by **patient**: putting frames from one video on both sides leaks test data.
+
+### CIFAR-10
 
 - **CIFAR-10**: Auto-downloaded by torchvision to `dataset.data_root`
 - **CIFAR-10-C**: Should exist under `dataset.cifar10c_root` with files:
@@ -153,10 +200,17 @@ The repository provides complete reproducibility controls:
 ### Reproduce All Methods
 
 ```bash
-make reproduce
+make reproduce                                                    # CIFAR-10
+make reproduce REPRODUCE_CONFIG=experiments/configs/xray.yaml     # or mammogram.yaml, pocus.yaml
 ```
 
-Trains and evaluates all methods (vanilla, adversarial, augmix, robustaugmix, rtda) with paper settings.
+Trains and evaluates every method listed in the config's `reproduce` section, once per seed (five for
+the medical datasets, as in the paper). The report's `status` compares RTDA's mean metrics with
+`paper_targets`:
+
+- `pass`: every metric is within `tolerance`
+- `needs_review`: at least one is not
+- `no_targets`: nothing to compare against, as for CIFAR-10
 
 ---
 
@@ -175,9 +229,12 @@ Training and evaluation produce:
 - `results/<run_id>/metrics.json` - Training metrics per epoch
 - `results/<run_id>/checkpoint_last.pt` - Latest checkpoint
 - `results/<run_id>/eval_metrics.json` - Final evaluation results
-- `results/<run_id>/cifar10c_per_corruption.csv` - Per-corruption accuracy
+- `results/<run_id>/cifar10c_per_corruption.csv` - Per-corruption accuracy (CIFAR-10)
+- `results/<run_id>/contrast_shifts.csv` - Accuracy and Brier score per contrast shift (medical)
 - `results/<run_id>/pgd_per_epsilon.csv` - Adversarial accuracy by epsilon
-- `results/summary/reproduction_report.json` - Summary of all methods
+- `results/summary/reproduction_report.json` - Mean and standard deviation per method
+
+Medical runs are written under `results/<dataset>/` instead of `results/`.
 
 ---
 

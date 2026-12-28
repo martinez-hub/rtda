@@ -17,7 +17,7 @@ class AugMix:
         width: int = 3,
         depth: int = -1,
         alpha: float = 1.0,
-        all_ops: bool = True,
+        all_ops: bool = False,
         preprocess: transforms.Compose | None = None,
     ) -> None:
         self.severity = severity

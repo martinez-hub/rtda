@@ -1,30 +1,43 @@
 from __future__ import annotations
 
-from statistics import mean
+import statistics
 
 import torch
 
 from rtda.attacks.pgd import pgd_l2_attack
-from rtda.data.cifar import CIFAR10C_CORRUPTIONS, build_cifar10c_loader, build_test_loader
+from rtda.data.cifar import CIFAR10C_CORRUPTIONS
+from rtda.data.loaders import build_cifar10c_loader, build_test_loader
+from rtda.eval.metrics import brier_scores
+from rtda.utils.config import get_normalization
 
 
 @torch.no_grad()
-def evaluate_loader(model, loader, device):
+def evaluate_loader(model, loader, device) -> tuple[float, float]:
+    """Return (accuracy, Brier score)."""
     model.eval()
-    correct, total = 0, 0
+    correct, brier, total = 0, 0.0, 0
     for x, y in loader:
         x = x.to(device)
         y = y.to(device)
-        logits = model(x)
-        pred = logits.argmax(dim=1)
-        correct += (pred == y).sum().item()
+        probs = model(x).softmax(dim=1)
+        correct += (probs.argmax(dim=1) == y).sum().item()
+        brier += brier_scores(probs, y).sum().item()
         total += y.size(0)
-    return correct / max(total, 1)
+    return correct / max(total, 1), brier / max(total, 1)
 
 
-def evaluate_clean(model, cfg, device):
-    loader = build_test_loader(cfg)
-    return evaluate_loader(model, loader, device)
+def evaluate_clean(model, cfg, device) -> tuple[float, float]:
+    return evaluate_loader(model, build_test_loader(cfg), device)
+
+
+def evaluate_contrast_shifts(model, cfg, device) -> list[dict]:
+    """Evaluate on the test set under each contrast shift in augment.contrast_shifts."""
+    rows = []
+    for name, factor in (cfg["augment"].get("contrast_shifts") or {}).items():
+        loader = build_test_loader(cfg, contrast=float(factor))
+        accuracy, brier = evaluate_loader(model, loader, device)
+        rows.append({"shift": name, "factor": factor, "accuracy": accuracy, "brier": brier})
+    return rows
 
 
 def evaluate_cifar10c(model, cfg, device):
@@ -35,7 +48,7 @@ def evaluate_cifar10c(model, cfg, device):
     for corruption in CIFAR10C_CORRUPTIONS:
         for severity in severities:
             loader = build_cifar10c_loader(cfg, corruption=corruption, severity=severity)
-            acc = evaluate_loader(model, loader, device)
+            acc, _ = evaluate_loader(model, loader, device)
             all_acc.append(acc)
             rows.append(
                 {
@@ -45,7 +58,7 @@ def evaluate_cifar10c(model, cfg, device):
                 }
             )
 
-    return rows, float(mean(all_acc)) if all_acc else 0.0
+    return rows, statistics.mean(all_acc) if all_acc else 0.0
 
 
 def evaluate_pgd(model, cfg, device):
@@ -59,6 +72,7 @@ def evaluate_pgd(model, cfg, device):
     step_size_mode = attack_cfg.get("step_size_mode", "proportional")
     step_size_factor = float(attack_cfg.get("step_size_factor", 2.5 / 7.0))
     fixed_step_size = float(attack_cfg.get("step_size", 0.35714285714285715))
+    mean, std = get_normalization(cfg)
 
     rows = []
     for eps in epsilons:
@@ -81,6 +95,8 @@ def evaluate_pgd(model, cfg, device):
                 step_size=step_size,
                 num_steps=num_steps,
                 random_start=random_start,
+                mean=mean,
+                std=std,
             )
             with torch.no_grad():
                 logits = model(adv)

@@ -3,31 +3,11 @@ from __future__ import annotations
 import torch
 import torch.nn.functional as F
 
-
-_CIFAR10_MEAN = (0.4914, 0.4822, 0.4465)
-_CIFAR10_STD = (0.2470, 0.2435, 0.2616)
-_NORM_CACHE: dict[tuple[str, int, str], tuple[torch.Tensor, torch.Tensor]] = {}
+from rtda.utils.config import CIFAR10_MEAN, CIFAR10_STD
 
 
-def _mean_std(device: torch.device):
-    key = (device.type, device.index if device.index is not None else -1, "float32")
-    cached = _NORM_CACHE.get(key)
-    if cached is not None:
-        return cached
-    mean = torch.tensor(_CIFAR10_MEAN, device=device, dtype=torch.float32).view(1, 3, 1, 1)
-    std = torch.tensor(_CIFAR10_STD, device=device, dtype=torch.float32).view(1, 3, 1, 1)
-    _NORM_CACHE[key] = (mean, std)
-    return mean, std
-
-
-def _denormalize(x: torch.Tensor) -> torch.Tensor:
-    mean, std = _mean_std(x.device)
-    return x * std + mean
-
-
-def _normalize(x: torch.Tensor) -> torch.Tensor:
-    mean, std = _mean_std(x.device)
-    return (x - mean) / std
+def _channel_tensor(values, x: torch.Tensor) -> torch.Tensor:
+    return torch.as_tensor(values, device=x.device, dtype=x.dtype).view(1, -1, 1, 1)
 
 
 def _project_l2(delta: torch.Tensor, eps: float) -> torch.Tensor:
@@ -46,8 +26,13 @@ def pgd_l2_attack(
     step_size: float,
     num_steps: int,
     random_start: bool = True,
+    mean=CIFAR10_MEAN,
+    std=CIFAR10_STD,
 ) -> torch.Tensor:
-    x = _denormalize(x_norm).detach()
+    """L2-PGD in [0, 1] pixel space; x_norm and the result are normalized with mean/std."""
+    mean = _channel_tensor(mean, x_norm)
+    std = _channel_tensor(std, x_norm)
+    x = (x_norm * std + mean).detach()
 
     if random_start:
         delta = torch.randn_like(x)
@@ -59,7 +44,7 @@ def pgd_l2_attack(
 
     for _ in range(num_steps):
         adv = adv.detach().requires_grad_(True)
-        logits = model(_normalize(adv))
+        logits = model((adv - mean) / std)
         loss = F.cross_entropy(logits, labels)
 
         grad = torch.autograd.grad(loss, adv, only_inputs=True)[0]
@@ -70,4 +55,4 @@ def pgd_l2_attack(
         delta = _project_l2(adv - x, epsilon)
         adv = (x + delta).clamp(0.0, 1.0)
 
-    return _normalize(adv.detach())
+    return (adv.detach() - mean) / std

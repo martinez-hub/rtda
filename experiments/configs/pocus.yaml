@@ -1,0 +1,80 @@
+# Lung ultrasound (POCUS) COVID-19 / pneumonia / normal (RTDA paper, Section 4).
+# Values marked "assumed" are not given in the paper; see docs/paper_alignment.md.
+model:
+  name: resnet18
+  stem: imagenet
+  num_classes: 3
+
+dataset:
+  name: image_folder
+  data_root: ./data/pocus  # {train,test}/<class>/<images>
+  image_size: [255, 255]
+  mean: [0.5, 0.5, 0.5]  # assumed
+  std: [0.5, 0.5, 0.5]  # assumed
+
+augment:
+  view: contrast
+  contrast_shifts:  # factors assumed, estimated from Fig. 1
+    high_contrast: 2.0
+    low_contrast: 0.4
+  # Used only with view: augmix.
+  severity: 3
+  augmix_width: 3
+  augmix_depth: -1
+  alpha: 1.0
+  all_ops: false
+
+train:
+  method: rtda
+  epochs: 20
+  batch_size: 256
+  lr: 0.01
+  scheduler: step
+  lr_step_epochs: 5
+  lr_gamma: 0.1
+  momentum: 0.0  # assumed
+  nesterov: false
+  weight_decay: 0.0  # assumed
+  jsd_weight: 12.0  # assumed (AugMix default)
+  advl_weight: 1.0  # assumed
+  dataaug_weight: 1.0  # assumed
+  max_steps: 0
+
+attack:
+  epsilon: 0.3
+  step_size: 0.107143  # assumed: 2.5 * epsilon / num_steps
+  num_steps: 7
+  pixel_scale: 1.0
+  random_start: true
+
+eval:
+  adversarial_attack:
+    epsilons: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]
+    num_steps: 20
+    step_size_mode: proportional
+    step_size_factor: 0.125  # assumed: 2.5 / num_steps
+    pixel_scale: 1.0
+    random_start: true
+
+system:
+  num_workers: 2
+  persistent_workers: true
+  prefetch_factor: 2
+  device: cuda
+  seed: 0
+
+output:
+  root: results/pocus
+
+reproduce:
+  # The paper leaves out DataAug and AdvL here because both overfitted.
+  methods: [vanilla, adversarial, augmix, robustaugmix, rtda]
+  seeds: [0, 1, 2, 3, 4]
+  tolerance: 0.05
+  paper_targets:  # RTDA means read by eye from Fig. 4, so approximate
+    clean_accuracy: 0.9
+    pgd_adversarial_accuracy_by_epsilon/0.3: 0.81
+    pgd_adversarial_accuracy_by_epsilon/0.5: 0.72
+    clean_brier: 0.15
+    shift_brier/high_contrast: 0.22
+    shift_brier/low_contrast: 0.4

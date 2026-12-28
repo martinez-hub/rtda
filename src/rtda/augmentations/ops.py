@@ -94,7 +94,13 @@ def sharpness(img: Image.Image, level: int) -> Image.Image:
     return ImageEnhance.Sharpness(img).enhance(level)
 
 
-def get_augmentations(all_ops: bool = True):
+def get_augmentations(all_ops: bool = False):
+    """Return the AugMix operations.
+
+    all_ops adds color, contrast, brightness and sharpness. AugMix leaves these out
+    because they overlap with the ImageNet-C/CIFAR-10-C test corruptions, so results on
+    those benchmarks are not comparable when all_ops is True.
+    """
     base = [
         autocontrast,
         equalize,

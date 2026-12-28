@@ -1,4 +1,6 @@
-from rtda.utils.config import ConfigError, validate_config
+import pytest
+
+from rtda.utils.config import ADVERSARIAL_METHODS, ConfigError, validate_config
 
 
 def test_validate_config_accepts_valid():
@@ -29,21 +31,24 @@ def test_validate_config_rejects_method():
         assert True
 
 
-def test_validate_config_rejects_invalid_attack_for_rtda():
+@pytest.mark.parametrize("method", sorted(ADVERSARIAL_METHODS))
+@pytest.mark.parametrize(
+    "attack",
+    [None, {"epsilon": -1.0, "step_size": 0.5, "num_steps": 7, "pixel_scale": 255.0}],
+    ids=["missing", "negative"],
+)
+def test_validate_config_rejects_invalid_attack(method, attack):
     cfg = {
         "model": {"name": "wrn50_2"},
         "dataset": {"data_root": "./data", "cifar10c_root": "./data/CIFAR-10-C"},
-        "train": {"method": "rtda", "batch_size": 32, "epochs": 1, "max_steps": 0},
+        "train": {"method": method, "batch_size": 32, "epochs": 1, "max_steps": 0},
         "augment": {"severity": 3},
-        "attack": {"epsilon": -1.0, "step_size": 0.5, "num_steps": 7, "pixel_scale": 255.0},
+        "attack": attack,
         "system": {"num_workers": 0},
         "output": {"root": "results"},
     }
-    try:
+    with pytest.raises(ConfigError, match="attack"):
         validate_config(cfg)
-        assert False, "expected error"
-    except ConfigError:
-        assert True
 
 
 def test_validate_config_accepts_adversarial_with_attack():

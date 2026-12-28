@@ -1,5 +1,9 @@
 .PHONY: install test lint format smoke train resume eval reproduce run-vanilla run-adversarial run-augmix run-robustaugmix run-rtda docker-build docker-smoke
 
+# Override to use another dataset, e.g. make train CONFIG=experiments/configs/xray.yaml
+CONFIG ?= experiments/configs/rtda_cifar10.yaml
+REPRODUCE_CONFIG ?= experiments/configs/reproduce.yaml
+
 install:
 	pip install -r requirements.txt
 
@@ -18,10 +22,10 @@ smoke:
 	python experiments/train.py --config experiments/configs/smoke.yaml
 
 train:
-	python experiments/train.py --config experiments/configs/rtda_cifar10.yaml $(TRAIN_FLAGS)
+	python experiments/train.py --config $(CONFIG) $(TRAIN_FLAGS)
 
 resume:
-	python experiments/train.py --config experiments/configs/rtda_cifar10.yaml --resume $(CHECKPOINT) $(RESUME_FLAGS) $(TRAIN_FLAGS)
+	python experiments/train.py --config $(CONFIG) --resume $(CHECKPOINT) $(RESUME_FLAGS) $(TRAIN_FLAGS)
 
 run-vanilla:
 	python experiments/train.py --config experiments/configs/vanilla_cifar10.yaml
@@ -39,10 +43,10 @@ run-rtda:
 	python experiments/train.py --config experiments/configs/rtda_cifar10.yaml
 
 eval:
-	python experiments/eval.py --config experiments/configs/rtda_cifar10.yaml
+	python experiments/eval.py --config $(CONFIG)
 
 reproduce:
-	python experiments/reproduce.py --config experiments/configs/reproduce.yaml
+	python experiments/reproduce.py --config $(REPRODUCE_CONFIG)
 
 docker-build:
 	docker build -t rtda-cpu .

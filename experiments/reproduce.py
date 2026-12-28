@@ -1,7 +1,10 @@
+"""Train and evaluate every method in a config, then compare RTDA with the paper."""
+
 from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import subprocess
 import sys
 from pathlib import Path
@@ -23,76 +26,96 @@ def parse_args():
 
 def run(cmd: list[str]):
     print("$", " ".join(cmd))
-    subprocess.run(cmd, check=True)
+    subprocess.run(cmd, check=True, cwd=PROJECT_ROOT)
 
 
-def latest_run_dir(results_root: Path) -> Path:
-    run_dirs = [p for p in results_root.iterdir() if p.is_dir() and (p / "model.pt").exists()]
+def latest_run_dir(results_root: Path, method: str, seed: int) -> Path:
+    run_dirs = [p.parent for p in results_root.glob(f"{method}_seed{seed}_*/model.pt")]
     if not run_dirs:
-        raise FileNotFoundError(f"No run directories with model.pt found under {results_root}")
-    return sorted(run_dirs, key=lambda p: p.stat().st_mtime, reverse=True)[0]
+        raise FileNotFoundError(f"No {method} seed {seed} run with model.pt under {results_root}")
+    return max(run_dirs, key=lambda p: (p / "model.pt").stat().st_mtime)
 
 
-def load_eval_metrics(run_dir: Path) -> dict:
-    path = run_dir / "eval_metrics.json"
-    if not path.exists():
-        raise FileNotFoundError(f"Missing eval metrics: {path}")
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+def flatten_metrics(metrics: dict, prefix: str = "") -> dict[str, float]:
+    """Flatten numeric metrics to names such as "shift_brier/high_contrast"."""
+    flat: dict[str, float] = {}
+    for key, value in metrics.items():
+        if isinstance(value, dict):
+            flat.update(flatten_metrics(value, f"{prefix}{key}/"))
+        elif isinstance(value, (int, float)):
+            flat[f"{prefix}{key}"] = float(value)
+    return flat
+
+
+def summarize_seeds(runs: list[dict]) -> dict[str, dict[str, float]]:
+    flat = [flatten_metrics(r) for r in runs]
+    return {
+        name: {
+            "mean": statistics.mean(r[name] for r in flat),
+            "std": statistics.stdev(r[name] for r in flat) if len(flat) > 1 else 0.0,
+        }
+        for name in flat[0]
+    }
+
+
+def compare_to_targets(summary: dict, targets: dict, tolerance: float) -> tuple[dict, str]:
+    """Compare mean metrics with paper targets, both as fractions in [0, 1]."""
+    comparisons = {}
+    for name, target in targets.items():
+        actual = summary.get(name, {}).get("mean")
+        comparisons[name] = {
+            "target": target,
+            "actual": actual,
+            "delta": None if actual is None else actual - target,
+            "pass": actual is not None and abs(actual - target) <= tolerance,
+        }
+    if not comparisons:
+        return comparisons, "no_targets"
+    return comparisons, "pass" if all(x["pass"] for x in comparisons.values()) else "needs_review"
 
 
 def main():
-    args = parse_args()
-    cfg = load_config(args.config)
-    methods = cfg["reproduce"]["methods"]
-    tolerance = float(cfg["reproduce"].get("tolerance", 2.0))
-    targets = cfg["reproduce"].get("paper_targets", {})
-
-    project_root = PROJECT_ROOT
-    results_root = project_root / cfg["output"].get("root", "results")
-
-    method_metrics = {}
+    config_path = str(Path(parse_args().config).resolve())
+    cfg = load_config(config_path)
+    settings = cfg["reproduce"]
+    methods = settings["methods"]
+    seeds = settings.get("seeds", [cfg["system"]["seed"]])
+    tolerance = float(settings["tolerance"])
+    targets = settings.get("paper_targets") or {}
     for method in methods:
-        method_cfg = project_root / f"experiments/configs/{method}_cifar10.yaml"
-        run([sys.executable, str(project_root / "experiments/train.py"), "--config", str(method_cfg)])
-        latest = latest_run_dir(results_root)
-        run(
-            [
-                sys.executable,
-                str(project_root / "experiments/eval.py"),
-                "--config",
-                str(method_cfg),
-                "--checkpoint",
-                str(latest / "model.pt"),
-            ]
-        )
-        method_metrics[method] = load_eval_metrics(latest)
+        load_config(config_path, method=method)  # Fail before training, not halfway through.
 
-    comparisons = {}
-    for metric_name, target in targets.items():
-        candidate = method_metrics.get("rtda", {}).get(metric_name)
-        if candidate is None:
-            comparisons[metric_name] = {"target": target, "actual": None, "pass": False}
-            continue
-        comparisons[metric_name] = {
-            "target": target,
-            "actual": candidate,
-            "delta": candidate - target,
-            "pass": abs(candidate - target) <= tolerance,
-        }
+    results_root = PROJECT_ROOT / cfg["output"].get("root", "results")
+    common = ["--config", config_path]
 
-    summary = {
-        "methods": methods,
-        "tolerance": tolerance,
-        "paper_targets": targets,
-        "method_metrics": method_metrics,
-        "comparisons": comparisons,
-        "status": "pass" if all(x.get("pass", False) for x in comparisons.values()) else "needs_review",
-        "results_root": str(results_root),
-    }
-    summary_dir = ensure_dir(results_root / "summary")
-    write_json(summary_dir / "reproduction_report.json", summary)
-    print(f"Wrote summary: {summary_dir / 'reproduction_report.json'}")
+    summaries = {}
+    for method in methods:
+        runs = []
+        for seed in seeds:
+            train_args = ["--method", method, "--seed", str(seed), "--output-dir", str(results_root)]
+            run([sys.executable, "experiments/train.py", *common, *train_args])
+            run_dir = latest_run_dir(results_root, method, seed)
+            eval_args = ["--method", method, "--checkpoint", str(run_dir / "model.pt")]
+            run([sys.executable, "experiments/eval.py", *common, *eval_args])
+            runs.append(json.loads((run_dir / "eval_metrics.json").read_text(encoding="utf-8")))
+        summaries[method] = summarize_seeds(runs)
+
+    comparisons, status = compare_to_targets(summaries.get("rtda", {}), targets, tolerance)
+    report_path = ensure_dir(results_root / "summary") / "reproduction_report.json"
+    write_json(
+        report_path,
+        {
+            "methods": methods,
+            "seeds": seeds,
+            "tolerance": tolerance,
+            "method_metrics": summaries,
+            "rtda_vs_paper": comparisons,
+            "status": status,
+            "results_root": str(results_root),
+        },
+    )
+    print(f"Status: {status}")
+    print(f"Wrote summary: {report_path}")
 
 
 if __name__ == "__main__":

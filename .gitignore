@@ -7,9 +7,9 @@ __pycache__/
 .venv/
 
 # Data and artifacts
-data/
-results/
-checkpoints/
+/data/
+/results/
+/checkpoints/
 
 # OS/editor
 .DS_Store

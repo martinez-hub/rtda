@@ -1,0 +1,75 @@
+# Chest X-ray COVID-19 / pneumonia / normal (RTDA paper, Section 4).
+# Values marked "assumed" are not given in the paper; see docs/paper_alignment.md.
+model:
+  name: resnet18
+  stem: imagenet
+  num_classes: 3
+
+dataset:
+  name: image_folder
+  data_root: ./data/xray  # {train,test}/<class>/<images>
+  image_size: [225, 225]
+  mean: [0.5, 0.5, 0.5]  # assumed
+  std: [0.5, 0.5, 0.5]  # assumed
+
+augment:
+  view: contrast
+  contrast_shifts:  # factors assumed, estimated from Fig. 1
+    high_contrast: 2.0
+  # Used only with view: augmix.
+  severity: 3
+  augmix_width: 3
+  augmix_depth: -1
+  alpha: 1.0
+  all_ops: false
+
+train:
+  method: rtda
+  epochs: 40
+  batch_size: 32
+  lr: 0.01
+  scheduler: none
+  momentum: 0.0  # assumed
+  nesterov: false
+  weight_decay: 0.0  # assumed
+  jsd_weight: 12.0  # assumed (AugMix default)
+  advl_weight: 1.0  # assumed
+  dataaug_weight: 1.0  # assumed
+  max_steps: 0
+
+attack:
+  epsilon: 2.0
+  step_size: 0.714286  # assumed: 2.5 * epsilon / num_steps
+  num_steps: 7
+  pixel_scale: 1.0
+  random_start: true
+
+eval:
+  adversarial_attack:
+    epsilons: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+    num_steps: 20
+    step_size_mode: proportional
+    step_size_factor: 0.125  # assumed: 2.5 / num_steps
+    pixel_scale: 1.0
+    random_start: true
+
+system:
+  num_workers: 2
+  persistent_workers: true
+  prefetch_factor: 2
+  device: cuda
+  seed: 0
+
+output:
+  root: results/xray
+
+reproduce:
+  methods: [vanilla, dataaug, adversarial, advl, augmix, robustaugmix, rtda]
+  seeds: [0, 1, 2, 3, 4]
+  tolerance: 0.05
+  paper_targets:  # RTDA means read by eye from Fig. 2, so approximate
+    clean_accuracy: 0.96
+    pgd_adversarial_accuracy_by_epsilon/2.0: 0.9
+    pgd_adversarial_accuracy_by_epsilon/5.0: 0.69
+    clean_brier: 0.06
+    shift_brier/high_contrast: 0.09

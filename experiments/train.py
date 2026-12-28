@@ -15,10 +15,10 @@ SRC_ROOT = PROJECT_ROOT / "src"
 if str(SRC_ROOT) not in sys.path:
     sys.path.insert(0, str(SRC_ROOT))
 
-from rtda.data.cifar import build_train_loader
+from rtda.data.loaders import build_train_loader
 from rtda.models.model import build_model
 from rtda.training.trainer import train_one_epoch
-from rtda.utils.config import load_config
+from rtda.utils.config import METHODS, load_config
 from rtda.utils.device import resolve_device
 from rtda.utils.io import ensure_dir, write_json
 from rtda.utils.seed import set_seed
@@ -27,6 +27,7 @@ from rtda.utils.seed import set_seed
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--config", required=True)
+    p.add_argument("--method", choices=METHODS, default=None, help="Override train.method.")
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--output-dir", default=None)
     p.add_argument(
@@ -90,12 +91,14 @@ def _config_diff(old_cfg: dict, new_cfg: dict) -> list[str]:
 
 def main():
     args = parse_args()
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, method=args.method)
     target_epochs = int(cfg["train"]["epochs"]) if args.max_epochs is None else int(args.max_epochs)
     if target_epochs <= 0:
         raise ValueError("--max-epochs must be positive")
 
-    seed = cfg["system"]["seed"] if args.seed is None else args.seed
+    if args.seed is not None:
+        cfg["system"]["seed"] = args.seed  # The data loaders read the seed from the config.
+    seed = int(cfg["system"]["seed"])
     set_seed(seed)
 
     device = resolve_device(cfg["system"].get("device"))
@@ -141,6 +144,12 @@ def main():
     if scheduler_name == "cosine":
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer, T_max=target_epochs, eta_min=float(cfg["train"].get("min_lr", 0.0))
+        )
+    elif scheduler_name == "step":
+        scheduler = torch.optim.lr_scheduler.StepLR(
+            optimizer,
+            step_size=int(cfg["train"]["lr_step_epochs"]),
+            gamma=float(cfg["train"]["lr_gamma"]),
         )
     elif scheduler_name == "none":
         scheduler = None

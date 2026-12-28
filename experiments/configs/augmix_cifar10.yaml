@@ -11,7 +11,7 @@ augment:
   augmix_width: 3
   augmix_depth: -1
   alpha: 1.0
-  all_ops: true
+  all_ops: false  # true would train on CIFAR-10-C test corruptions
 
 train:
   method: augmix
