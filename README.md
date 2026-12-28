@@ -113,6 +113,23 @@ make eval
 | Accuracy and Brier score under contrast shift | yes | no |
 | CIFAR-10-C accuracy (15 corruptions × 5 severities) | no | yes |
 
+### Choose the JSD weight λ
+
+```bash
+make tune CONFIG=experiments/configs/xray.yaml
+make tune CONFIG=experiments/configs/xray.yaml TUNE_FLAGS="--weights 6 12 24 --seeds 0 1 2"
+```
+
+Trains RTDA once per value and seed, and compares them on validation images. The test images are
+never used, so the final test results stay unbiased. The score is the mean of clean accuracy,
+adversarial accuracy at the training epsilon, and accuracy under contrast shift. Results are written
+to `results/<dataset>/tuning/rtda/report.json`; set the value you choose as `train.jsd_weight`.
+
+X-ray holds out a random 20% of `train/` while tuning. If you know which images belong to the same
+patient, add a `val/` folder split by patient instead. POCUS and mammograms always need a `val/`
+folder, split by video and by patient, because a random split would leak. A `val/` folder is never
+used for training.
+
 ---
 
 ## Comparison Baselines
@@ -174,6 +191,7 @@ paper cites, and arrange each dataset as:
 data/<xray|mammogram|pocus>/
   train/<class name>/<images>
   test/<class name>/<images>
+  val/<class name>/<images>     # optional, used only to choose λ
 ```
 
 The paper uses 80% of each dataset for training and 20% for testing. Split POCUS by **video** and

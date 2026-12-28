@@ -6,7 +6,7 @@ import torch
 
 from rtda.attacks.pgd import pgd_l2_attack
 from rtda.data.cifar import CIFAR10C_CORRUPTIONS
-from rtda.data.loaders import build_cifar10c_loader, build_test_loader
+from rtda.data.loaders import build_cifar10c_loader, build_eval_loader
 from rtda.eval.metrics import brier_scores
 from rtda.utils.config import get_normalization
 
@@ -26,15 +26,15 @@ def evaluate_loader(model, loader, device) -> tuple[float, float]:
     return correct / max(total, 1), brier / max(total, 1)
 
 
-def evaluate_clean(model, cfg, device) -> tuple[float, float]:
-    return evaluate_loader(model, build_test_loader(cfg), device)
+def evaluate_clean(model, cfg, device, split="test") -> tuple[float, float]:
+    return evaluate_loader(model, build_eval_loader(cfg, split), device)
 
 
-def evaluate_contrast_shifts(model, cfg, device) -> list[dict]:
-    """Evaluate on the test set under each contrast shift in augment.contrast_shifts."""
+def evaluate_contrast_shifts(model, cfg, device, split="test") -> list[dict]:
+    """Evaluate under each contrast shift in augment.contrast_shifts."""
     rows = []
     for name, factor in (cfg["augment"].get("contrast_shifts") or {}).items():
-        loader = build_test_loader(cfg, contrast=float(factor))
+        loader = build_eval_loader(cfg, split, contrast=float(factor))
         accuracy, brier = evaluate_loader(model, loader, device)
         rows.append({"shift": name, "factor": factor, "accuracy": accuracy, "brier": brier})
     return rows
@@ -61,8 +61,8 @@ def evaluate_cifar10c(model, cfg, device):
     return rows, statistics.mean(all_acc) if all_acc else 0.0
 
 
-def evaluate_pgd(model, cfg, device):
-    loader = build_test_loader(cfg)
+def evaluate_pgd(model, cfg, device, split="test"):
+    loader = build_eval_loader(cfg, split)
     attack_cfg = cfg.get("eval", {}).get("adversarial_attack", {})
 
     eps_scale = float(attack_cfg.get("pixel_scale", 1.0))

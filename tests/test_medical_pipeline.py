@@ -3,7 +3,7 @@ import torch
 from helpers import TinyNet, medical_config, write_image_folder
 
 from rtda.attacks.pgd import pgd_l2_attack
-from rtda.data.loaders import build_test_loader, build_train_loader
+from rtda.data.loaders import build_eval_loader, build_train_loader
 from rtda.eval.evaluator import evaluate_clean, evaluate_contrast_shifts, evaluate_pgd
 from rtda.eval.metrics import brier_scores
 from rtda.training.trainer import train_one_epoch
@@ -88,9 +88,9 @@ def test_every_method_trains_on_rotated_and_sheared_images(method, tmp_path):
 def test_evaluation_images_are_not_rotated_or_sheared(tmp_path):
     write_image_folder(tmp_path)
     cfg = medical_config(tmp_path, "rtda")
-    with_geometric = next(iter(build_test_loader(cfg)))[0]
+    with_geometric = next(iter(build_eval_loader(cfg)))[0]
     cfg["augment"].update(rotate_degrees=0, shear_degrees=0)
-    assert torch.equal(with_geometric, next(iter(build_test_loader(cfg)))[0])
+    assert torch.equal(with_geometric, next(iter(build_eval_loader(cfg)))[0])
 
 
 def test_dataaug_applies_the_plain_shift(tmp_path):
@@ -104,7 +104,7 @@ def test_dataaug_applies_the_plain_shift(tmp_path):
 def test_contrast_shift_changes_spread_only(tmp_path):
     write_image_folder(tmp_path)
     cfg = medical_config(tmp_path, "vanilla")
-    base, high, low = (next(iter(build_test_loader(cfg, c)))[0] for c in (None, 1.5, 0.4))
+    base, high, low = (next(iter(build_eval_loader(cfg, contrast=c)))[0] for c in (None, 1.5, 0.4))
     assert high.std() / base.std() == pytest.approx(1.5, abs=0.05)
     assert low.std() / base.std() == pytest.approx(0.4, abs=0.05)
     assert high.mean().item() == pytest.approx(base.mean().item(), abs=0.02)

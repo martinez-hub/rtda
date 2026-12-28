@@ -26,9 +26,11 @@ class TinyNet(nn.Module):
         return self.net(x)
 
 
-def write_image_folder(root: Path, classes=("a", "b", "c"), per_class: int = 2, size: int = 40):
+def write_image_folder(
+    root: Path, classes=("a", "b", "c"), per_class: int = 2, size: int = 40, splits=("train", "test")
+):
     rng = np.random.default_rng(0)
-    for split in ("train", "test"):
+    for split in splits:
         for name in classes:
             folder = root / split / name
             folder.mkdir(parents=True)

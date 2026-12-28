@@ -120,6 +120,8 @@ def _validate_dataset(cfg: dict[str, Any]) -> None:
     name = dataset.get("name", "cifar10")
     if name not in {"cifar10", "image_folder"}:
         raise ConfigError("dataset.name must be one of: cifar10, image_folder")
+    if not 0 <= float(dataset.get("val_fraction", 0)) < 1:
+        raise ConfigError("dataset.val_fraction must be in [0, 1)")
     if name == "image_folder":
         for key in ("data_root", "image_size", "mean", "std"):
             if key not in dataset:

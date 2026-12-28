@@ -75,3 +75,9 @@ reproduce:
     pgd_adversarial_accuracy_by_epsilon/5.0: 0.64
     clean_brier: 0.13
     shift_brier/high_contrast: 0.18
+
+# Settings for experiments/tune_jsd_weight.py, which compares values of lambda on validation images.
+tune:
+  jsd_weights: [1, 6, 12]
+  seeds: [0]
+  # Needs a val/ folder split by patient: a random split could put one patient on both sides.

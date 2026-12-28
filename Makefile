@@ -1,4 +1,4 @@
-.PHONY: install test lint format smoke train resume eval reproduce run-vanilla run-adversarial run-augmix run-robustaugmix run-rtda docker-build docker-smoke
+.PHONY: install test lint format smoke train resume eval tune reproduce run-vanilla run-adversarial run-augmix run-robustaugmix run-rtda docker-build docker-smoke
 
 # Override to use another dataset, e.g. make train CONFIG=experiments/configs/xray.yaml
 CONFIG ?= experiments/configs/rtda_cifar10.yaml
@@ -44,6 +44,9 @@ run-rtda:
 
 eval:
 	python experiments/eval.py --config $(CONFIG)
+
+tune:
+	python experiments/tune_jsd_weight.py --config $(CONFIG) $(TUNE_FLAGS)
 
 reproduce:
 	python experiments/reproduce.py --config $(REPRODUCE_CONFIG)

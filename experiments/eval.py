@@ -29,6 +29,12 @@ def parse_args():
     p.add_argument("--config", required=True)
     p.add_argument("--method", choices=METHODS, default=None, help="Override train.method.")
     p.add_argument("--checkpoint", default=None)
+    p.add_argument(
+        "--split",
+        choices=("test", "val"),
+        default="test",
+        help="val evaluates on validation images and writes to <run>/val/.",
+    )
     return p.parse_args()
 
 
@@ -53,9 +59,10 @@ def main():
     model.load_state_dict(state["model"])
     model.to(device)
 
-    eval_dir = ensure_dir(ckpt_path.parent)
-    clean_acc, clean_brier = evaluate_clean(model, cfg, device)
-    adv_rows = evaluate_pgd(model, cfg, device)
+    split = args.split
+    eval_dir = ensure_dir(ckpt_path.parent / "val" if split == "val" else ckpt_path.parent)
+    clean_acc, clean_brier = evaluate_clean(model, cfg, device, split)
+    adv_rows = evaluate_pgd(model, cfg, device, split)
     write_csv(eval_dir / "pgd_per_epsilon.csv", adv_rows)
     adv_by_eps = {str(x["epsilon"]): x["accuracy"] for x in adv_rows}
 
@@ -66,6 +73,7 @@ def main():
 
     metrics = {
         "checkpoint": str(ckpt_path),
+        "split": split,
         "clean_accuracy": clean_acc,
         "clean_brier": clean_brier,
         "pgd_epsilon": float(adv_eps),
@@ -73,13 +81,14 @@ def main():
         "pgd_adversarial_accuracy_by_epsilon": adv_by_eps,
     }
 
-    shift_rows = evaluate_contrast_shifts(model, cfg, device)
+    shift_rows = evaluate_contrast_shifts(model, cfg, device, split)
     if shift_rows:
         write_csv(eval_dir / "contrast_shifts.csv", shift_rows)
         metrics["shift_accuracy"] = {x["shift"]: x["accuracy"] for x in shift_rows}
         metrics["shift_brier"] = {x["shift"]: x["brier"] for x in shift_rows}
 
-    if cfg["dataset"].get("name", "cifar10") == "cifar10":
+    # CIFAR-10-C is built from the test images, so it is no use for validation.
+    if split == "test" and cfg["dataset"].get("name", "cifar10") == "cifar10":
         rows, metrics["cifar10c_mean_accuracy"] = evaluate_cifar10c(model, cfg, device)
         write_csv(eval_dir / "cifar10c_per_corruption.csv", rows)
 

@@ -14,7 +14,7 @@ they have to assume. Replace the assumed values if you have the original experim
 
 | Setting | Value used | Why |
 |---|---|---|
-| JSD weight λ (Eq. 6, 9, 10) | 12 | AugMix's default |
+| JSD weight λ (Eq. 6, 9, 10) | 12 | AugMix's default; `make tune` compares other values on validation images |
 | λ for AdvL and DataAug (Eq. 3, 5) | 1 | Equal weighting |
 | Contrast factors | 2.0 high, 0.4 low | Rough ratios of the distributions in Fig. 1 |
 | Rotation and shear ranges | ±9°, ±5° | AugMix's ranges at severity 3 |

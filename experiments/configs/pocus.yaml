@@ -81,3 +81,9 @@ reproduce:
     clean_brier: 0.15
     shift_brier/high_contrast: 0.22
     shift_brier/low_contrast: 0.4
+
+# Settings for experiments/tune_jsd_weight.py, which compares values of lambda on validation images.
+tune:
+  jsd_weights: [1, 6, 12]
+  seeds: [0]
+  # Needs a val/ folder split by video: a random split would put one video on both sides.
