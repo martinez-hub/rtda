@@ -35,8 +35,8 @@ train:
   scheduler: step
   lr_step_epochs: 5
   lr_gamma: 0.1
-  momentum: 0.0  # assumed
-  nesterov: false
+  momentum: 0.9  # momentum was used; the value is assumed
+  nesterov: false  # assumed
   weight_decay: 0.0  # assumed
   jsd_weight: 12.0  # assumed (AugMix default)
   advl_weight: 1.0  # assumed

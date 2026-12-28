@@ -7,6 +7,7 @@ they have to assume. Replace the assumed values if you have the original experim
 
 - AugMix's only operation was the contrast shift, and each chain applied it up to three times.
 - Rotation and shear were applied outside AugMix, to the training images of every method.
+- SGD used momentum.
 
 ## Not stated in the paper
 
@@ -20,7 +21,8 @@ they have to assume. Replace the assumed values if you have the original experim
 | PGD norm | L2 | The paper calls p = 2 common but does not name the norm used |
 | PGD step size | 2.5 × epsilon / steps | Common heuristic; same as the CIFAR-10 configs |
 | PGD random start | yes | Same as the CIFAR-10 configs |
-| SGD momentum, weight decay | 0, 0 | Only "SGD" and the learning rate are given |
+| SGD momentum value | 0.9, not Nesterov | The usual value |
+| SGD weight decay | 0 | Not mentioned |
 | Weight initialization | random | Pretraining is not mentioned |
 | Normalization | mean 0.5, std 0.5 | Not mentioned |
 

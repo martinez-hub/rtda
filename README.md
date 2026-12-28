@@ -140,7 +140,7 @@ make run-rtda           # RTDA (this paper)
 | Image size | 225 × 225 | 1024 × 1024 | 255 × 255 |
 | Model | ResNet18 | ResNet50 | ResNet18 |
 | Epochs / batch size | 40 / 32 | 50 / 5 | 20 / 256 |
-| Learning rate (SGD) | 0.01 | 0.01 | 0.01, ÷10 every 5 epochs |
+| Learning rate (SGD, momentum 0.9) | 0.01 | 0.01 | 0.01, ÷10 every 5 epochs |
 | Training epsilon (L2-PGD, 7 steps) | 2 | 0.15 | 0.3 |
 | Contrast shifts | high | high | high and low |
 | Random rotation and shear (training) | yes | yes | yes |
