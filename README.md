@@ -143,8 +143,9 @@ make run-rtda           # RTDA (this paper)
 | Learning rate (SGD) | 0.01 | 0.01 | 0.01, ÷10 every 5 epochs |
 | Training epsilon (L2-PGD, 7 steps) | 2 | 0.15 | 0.3 |
 | Contrast shifts | high | high | high and low |
+| Random rotation and shear (training) | yes | yes | yes |
 
-The paper leaves some settings out, including λ, the contrast factors and the attack step size.
+The paper leaves some settings out, including λ, the contrast factors and the rotation range.
 [docs/paper_alignment.md](docs/paper_alignment.md) lists the values assumed here. **The medical
 results have not been reproduced with this code yet.**
 

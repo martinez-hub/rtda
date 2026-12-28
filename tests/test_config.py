@@ -51,6 +51,18 @@ def test_validate_config_rejects_invalid_attack(method, attack):
         validate_config(cfg)
 
 
+def test_validate_config_rejects_rotation_for_cifar():
+    cfg = {
+        "dataset": {"name": "cifar10"},
+        "train": {"method": "vanilla", "batch_size": 32, "epochs": 1},
+        "augment": {"severity": 3, "rotate_degrees": 9},
+        "system": {"num_workers": 0},
+        "output": {"root": "results"},
+    }
+    with pytest.raises(ConfigError, match="image_folder"):
+        validate_config(cfg)
+
+
 def test_validate_config_accepts_adversarial_with_attack():
     cfg = {
         "model": {"name": "wrn50_2"},

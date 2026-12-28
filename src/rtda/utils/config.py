@@ -135,6 +135,11 @@ def _validate_views(cfg: dict[str, Any], method: str) -> None:
     augmix_ops = augment.get("augmix_ops", "standard")
     if augmix_ops not in {"standard", "contrast"}:
         raise ConfigError("augment.augmix_ops must be one of: standard, contrast")
+    geometric = [float(augment.get(key, 0)) for key in ("rotate_degrees", "shear_degrees")]
+    if any(not 0 <= degrees < 90 for degrees in geometric):
+        raise ConfigError("augment.{rotate_degrees,shear_degrees} must be in [0, 90)")
+    if any(geometric) and cfg["dataset"].get("name", "cifar10") != "image_folder":
+        raise ConfigError("augment.{rotate_degrees,shear_degrees} need an image_folder dataset")
     shifts = augment.get("contrast_shifts") or {}
     if any(float(factor) <= 0 for factor in shifts.values()):
         raise ConfigError("augment.contrast_shifts factors must be positive")

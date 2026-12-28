@@ -10,6 +10,19 @@ from pathlib import Path
 from torchvision import datasets, transforms
 
 
+def geometric_preaugment(cfg: dict):
+    """Random rotation and shear for training images, or None when both are off."""
+    rotate = float(cfg["augment"].get("rotate_degrees", 0))
+    shear = float(cfg["augment"].get("shear_degrees", 0))
+    if rotate == 0 and shear == 0:
+        return None
+    return transforms.RandomAffine(
+        degrees=rotate,
+        shear=(-shear, shear, -shear, shear),
+        interpolation=transforms.InterpolationMode.BILINEAR,
+    )
+
+
 def image_folder_base(cfg: dict, train: bool) -> datasets.ImageFolder:
     root = Path(cfg["dataset"]["data_root"])
     height, width = cfg["dataset"]["image_size"]

@@ -55,6 +55,8 @@ def test_views_per_method(method, shifts, num_views, tmp_path):
 def test_jsd_methods_use_augmix_with_only_the_contrast_shift(method, factor, low, high, tmp_path):
     write_image_folder(tmp_path)
     cfg = medical_config(tmp_path, method, {"shift": factor})
+    if factor > 1:  # Raising contrast would clip the black corners that rotation adds.
+        cfg["augment"].update(rotate_degrees=0, shear_degrees=0)
     clean, *views, _ = next(iter(build_train_loader(cfg)))
     centered = clean - clean.mean((1, 2, 3), keepdim=True)
     ratios = []
@@ -68,6 +70,27 @@ def test_jsd_methods_use_augmix_with_only_the_contrast_shift(method, factor, low
         ratios.append(ratio)
     if method == "augmix":
         assert not torch.allclose(*ratios)  # Two independent draws, not one view twice.
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_every_method_trains_on_rotated_and_sheared_images(method, tmp_path):
+    write_image_folder(tmp_path)
+    cfg = medical_config(tmp_path, method)
+
+    def images(loader):  # Sorted, because the training loader shuffles.
+        return sorted(x.flatten().tolist() for batch in loader for x in batch[0])
+
+    transformed = images(build_train_loader(cfg))
+    cfg["augment"].update(rotate_degrees=0, shear_degrees=0)
+    assert transformed != images(build_train_loader(cfg))
+
+
+def test_evaluation_images_are_not_rotated_or_sheared(tmp_path):
+    write_image_folder(tmp_path)
+    cfg = medical_config(tmp_path, "rtda")
+    with_geometric = next(iter(build_test_loader(cfg)))[0]
+    cfg["augment"].update(rotate_degrees=0, shear_degrees=0)
+    assert torch.equal(with_geometric, next(iter(build_test_loader(cfg)))[0])
 
 
 def test_dataaug_applies_the_plain_shift(tmp_path):

@@ -13,12 +13,15 @@ dataset:
   std: [0.5, 0.5, 0.5]  # assumed
 
 augment:
+  # Applied to every training image, for every method, before AugMix.
+  rotate_degrees: 9  # assumed range (AugMix's at severity 3)
+  shear_degrees: 5  # assumed range (AugMix's at severity 3)
   augmix_ops: contrast  # AugMix with the contrast shifts below as its only operation
   contrast_shifts:  # factors assumed, estimated from Fig. 1
     high_contrast: 2.0
     low_contrast: 0.4
   augmix_width: 3  # assumed (AugMix default)
-  augmix_depth: -1  # assumed (AugMix default): each chain applies the shift 1 to 3 times
+  augmix_depth: -1  # each chain applies the shift 1 to 3 times
   alpha: 1.0  # assumed (AugMix default)
   # Used only with augmix_ops: standard.
   severity: 3

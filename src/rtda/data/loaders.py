@@ -11,7 +11,7 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 
 from rtda.data.cifar import CIFAR10CDataset, cifar10_base, train_preaugment
-from rtda.data.image_folder import image_folder_base
+from rtda.data.image_folder import geometric_preaugment, image_folder_base
 from rtda.data.views import ContrastShift, MultiViewDataset, build_view_fns
 from rtda.utils.config import get_normalization
 
@@ -30,12 +30,13 @@ def _base_dataset(cfg: dict, train: bool):
 def build_train_loader(cfg: dict, epoch: int = 0) -> DataLoader:
     preprocess = build_preprocess(cfg)
     is_cifar = cfg["dataset"].get("name", "cifar10") == "cifar10"
+    # Applied once per image, before the clean, augmented and adversarial versions are made.
+    preaugment = train_preaugment() if is_cifar else geometric_preaugment(cfg)
     ds = MultiViewDataset(
         _base_dataset(cfg, train=True),
         preprocess=preprocess,
         view_fns=build_view_fns(cfg, preprocess),
-        # The paper describes no flips or crops for the medical datasets.
-        preaugment=train_preaugment() if is_cifar else None,
+        preaugment=preaugment,
     )
     return DataLoader(ds, shuffle=True, **_loader_kwargs(cfg, epoch=epoch))
 

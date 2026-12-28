@@ -3,6 +3,11 @@
 What the medical configs take from [arXiv 2506.17133](https://arxiv.org/abs/2506.17133), and what
 they have to assume. Replace the assumed values if you have the original experiment settings.
 
+## Confirmed by an author, not in the paper
+
+- AugMix's only operation was the contrast shift, and each chain applied it up to three times.
+- Rotation and shear were applied outside AugMix, to the training images of every method.
+
 ## Not stated in the paper
 
 | Setting | Value used | Why |
@@ -10,7 +15,8 @@ they have to assume. Replace the assumed values if you have the original experim
 | JSD weight λ (Eq. 6, 9, 10) | 12 | AugMix's default |
 | λ for AdvL and DataAug (Eq. 3, 5) | 1 | Equal weighting |
 | Contrast factors | 2.0 high, 0.4 low | Rough ratios of the distributions in Fig. 1 |
-| AugMix width, depth, α | 3, random 1 to 3, 1 | AugMix's defaults |
+| Rotation and shear ranges | ±9°, ±5° | AugMix's ranges at severity 3 |
+| AugMix width, α | 3, 1 | AugMix's defaults |
 | PGD norm | L2 | The paper calls p = 2 common but does not name the norm used |
 | PGD step size | 2.5 × epsilon / steps | Common heuristic; same as the CIFAR-10 configs |
 | PGD random start | yes | Same as the CIFAR-10 configs |
@@ -20,13 +26,12 @@ they have to assume. Replace the assumed values if you have the original experim
 
 ## Interpretation choices
 
-- **Augmentation.** AugMix, RobustAugMix and RTDA use AugMix with the contrast shift, as confirmed by
-  an author. The configs implement this as AugMix's chains and mixing with the contrast shift as the
-  only operation (`augment.augmix_ops: contrast`). DataAug and evaluation apply the shift directly.
+- **Augmentation.** AugMix, RobustAugMix and RTDA run AugMix's chains and mixing with the contrast
+  shift as the only operation (`augment.augmix_ops: contrast`). DataAug and evaluation apply the shift
+  directly. The clean, augmented and adversarial versions of an image share one rotation and shear.
 - **Training strength.** A chain can apply the shift up to three times, and the result is then mixed
   with the clean image, so training contrast is random. With these settings it averages about 2.75×
-  (high) and 0.6× (low), against a fixed 2.0× and 0.4× at evaluation. With `augmix_depth: 1`, which
-  applies the shift once per chain, the averages are about 1.5× and 0.7×.
+  (high) and 0.6× (low), against a fixed 2.0× and 0.4× at evaluation.
 - **Views per method.** Each contrast shift adds one view to the JSD term, following Section 5.3.
   AugMix draws two independent high-contrast views when that is the only shift, following Section 5.2.
 - **Brier score.** Eq. 12 is binary. With three classes, squared errors are summed over the classes.
