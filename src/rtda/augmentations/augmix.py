@@ -19,12 +19,14 @@ class AugMix:
         alpha: float = 1.0,
         all_ops: bool = False,
         preprocess: transforms.Compose | None = None,
+        operations: list | None = None,
     ) -> None:
+        """operations replaces AugMix's own; each is called as op(image, severity)."""
         self.severity = severity
         self.width = width
         self.depth = depth
         self.alpha = alpha
-        self.augmentations = get_augmentations(all_ops=all_ops)
+        self.augmentations = operations or get_augmentations(all_ops=all_ops)
         self.preprocess = preprocess or transforms.Compose(
             [
                 transforms.ToTensor(),

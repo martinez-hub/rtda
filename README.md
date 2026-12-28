@@ -18,7 +18,7 @@ RTDA combines adversarial training with data augmentation to achieve superior ro
 
 where:
 - `x_clean`: Clean images
-- `x_aug`: Augmented images: contrast shifts for the medical datasets, AugMix for CIFAR-10
+- `x_aug`: AugMix-augmented images. For the medical datasets, the contrast shift is AugMix's only operation
 - `x_adv`: Adversarial images generated via L2-PGD from **clean images**
 - `λ = 12`: JSD weight (AugMix's default; the paper does not state its value)
 

@@ -2,21 +2,28 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from PIL import Image, ImageEnhance
 from torch.utils.data import Dataset
 
 from rtda.augmentations.augmix import AugMix
 
 
-class ContrastShift:
+def shift_contrast(image: Image.Image, _severity=None, *, factor: float) -> Image.Image:
     """The paper's natural variation: scale contrast about the image mean."""
+    return ImageEnhance.Contrast(image).enhance(factor)
+
+
+class ContrastShift:
+    """Apply one contrast shift, then preprocess."""
 
     def __init__(self, factor: float, preprocess) -> None:
         self.factor = factor
         self.preprocess = preprocess
 
     def __call__(self, image: Image.Image):
-        return self.preprocess(ImageEnhance.Contrast(image).enhance(self.factor))
+        return self.preprocess(shift_contrast(image, factor=self.factor))
 
 
 def build_view_fns(cfg: dict, preprocess) -> list:
@@ -26,20 +33,25 @@ def build_view_fns(cfg: dict, preprocess) -> list:
     if method in {"vanilla", "adversarial", "advl"}:
         return []
 
-    # DataAug is defined by the contrast shift (Eq. 5), whatever augment.view says.
-    if method == "dataaug" or augment.get("view", "augmix") == "contrast":
-        views = [ContrastShift(float(f), preprocess) for f in augment["contrast_shifts"].values()]
+    factors = [float(f) for f in (augment.get("contrast_shifts") or {}).values()]
+    if method == "dataaug":  # Eq. 5: the contrast shift itself, without AugMix.
+        return [ContrastShift(factor, preprocess) for factor in factors]
+
+    augmix = partial(
+        AugMix,
+        severity=augment["severity"],
+        width=augment["augmix_width"],
+        depth=augment["augmix_depth"],
+        alpha=augment["alpha"],
+        all_ops=bool(augment.get("all_ops", False)),
+        preprocess=preprocess,
+    )
+    if augment.get("augmix_ops", "standard") == "contrast":
+        # AugMix chains and mixing, with a contrast shift as the only operation. Each
+        # shift gets its own view (Section 5.3).
+        views = [augmix(operations=[partial(shift_contrast, factor=f)]) for f in factors]
     else:
-        views = [
-            AugMix(
-                severity=augment["severity"],
-                width=augment["augmix_width"],
-                depth=augment["augmix_depth"],
-                alpha=augment["alpha"],
-                all_ops=bool(augment.get("all_ops", False)),
-                preprocess=preprocess,
-            )
-        ]
+        views = [augmix()]
 
     # AugMix compares the clean image with two augmented samples (Eq. 6).
     if method == "augmix" and len(views) == 1:

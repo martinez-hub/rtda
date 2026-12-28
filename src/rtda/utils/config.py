@@ -132,11 +132,11 @@ def _validate_dataset(cfg: dict[str, Any]) -> None:
 
 def _validate_views(cfg: dict[str, Any], method: str) -> None:
     augment = cfg["augment"]
-    view = augment.get("view", "augmix")
-    if view not in {"augmix", "contrast"}:
-        raise ConfigError("augment.view must be one of: augmix, contrast")
+    augmix_ops = augment.get("augmix_ops", "standard")
+    if augmix_ops not in {"standard", "contrast"}:
+        raise ConfigError("augment.augmix_ops must be one of: standard, contrast")
     shifts = augment.get("contrast_shifts") or {}
     if any(float(factor) <= 0 for factor in shifts.values()):
         raise ConfigError("augment.contrast_shifts factors must be positive")
-    if (method == "dataaug" or view == "contrast") and not shifts:
-        raise ConfigError("augment.contrast_shifts is required for dataaug and for view: contrast")
+    if (method == "dataaug" or augmix_ops == "contrast") and not shifts:
+        raise ConfigError("dataaug and augmix_ops: contrast need augment.contrast_shifts")

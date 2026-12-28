@@ -50,6 +50,34 @@ def test_views_per_method(method, shifts, num_views, tmp_path):
     assert all(view.shape == (6, 3, 32, 32) for view in batch[:-1])
 
 
+@pytest.mark.parametrize("method", ["augmix", "robustaugmix", "rtda"])
+@pytest.mark.parametrize(("factor", "low", "high"), [(1.2, 1.0, 1.2**3), (0.4, 0.4**3, 1.0)])
+def test_jsd_methods_use_augmix_with_only_the_contrast_shift(method, factor, low, high, tmp_path):
+    write_image_folder(tmp_path)
+    cfg = medical_config(tmp_path, method, {"shift": factor})
+    clean, *views, _ = next(iter(build_train_loader(cfg)))
+    centered = clean - clean.mean((1, 2, 3), keepdim=True)
+    ratios = []
+    for view in views:
+        shifted = view - view.mean((1, 2, 3), keepdim=True)
+        ratio = shifted.std((1, 2, 3)) / centered.std((1, 2, 3))
+        # Any other operation would break this scaling about the mean.
+        assert (shifted - ratio.view(-1, 1, 1, 1) * centered).abs().max() < 0.03
+        assert ratio.min() >= low - 0.02 and ratio.max() <= high + 0.02
+        assert ratio.std() > 0.01  # AugMix mixing makes the strength random.
+        ratios.append(ratio)
+    if method == "augmix":
+        assert not torch.allclose(*ratios)  # Two independent draws, not one view twice.
+
+
+def test_dataaug_applies_the_plain_shift(tmp_path):
+    write_image_folder(tmp_path)
+    cfg = medical_config(tmp_path, "dataaug", {"shift": 0.4})
+    clean, view, _ = next(iter(build_train_loader(cfg)))
+    ratio = view.std((1, 2, 3)) / clean.std((1, 2, 3))
+    assert ratio.tolist() == pytest.approx([0.4] * len(ratio), abs=0.02)
+
+
 def test_contrast_shift_changes_spread_only(tmp_path):
     write_image_folder(tmp_path)
     cfg = medical_config(tmp_path, "vanilla")
